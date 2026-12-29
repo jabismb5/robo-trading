@@ -1,0 +1,70 @@
+name: Robô
+on:
+  schedule:
+    - cron: "11 * * * *"      # toda hora, no minuto 11
+    - cron: "37 7 * * 0"      # laboratório: domingo, 4h37 de Brasília
+  push:
+    paths: [robo-trading.zip]  # começa sozinho quando o pacote é enviado
+  workflow_dispatch:
+    inputs:
+      acao:
+        description: O que fazer agora?
+        type: choice
+        options: [simular, laboratorio, retomar]
+        default: simular
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: robo
+  cancel-in-progress: false
+
+jobs:
+  rodar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: github-pages
+      url: ${{ steps.publicar.outputs.page_url }}
+    env:
+      ACAO: ${{ github.event.schedule == '37 7 * * 0' && 'laboratorio' || inputs.acao || 'simular' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Instalar arquivos do pacote (só na primeira vez)
+        id: instalar
+        run: |
+          if [ -f robo-trading.zip ]; then
+            unzip -o -q robo-trading.zip
+            git rm -q --cached robo-trading.zip
+            rm robo-trading.zip
+            echo "novo=sim" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -q -r requirements.txt
+      - name: Testes automáticos
+        if: steps.instalar.outputs.novo == 'sim' || env.ACAO == 'laboratorio'
+        run: python -m pytest -q
+      - name: Rodar o robô
+        id: robo
+        run: python -m robo "$ACAO"
+      - name: Guardar histórico
+        if: steps.robo.outputs.salvar == 'sim' || steps.instalar.outputs.novo == 'sim'
+        run: |
+          git config user.name "robo-trading"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- . ':!.github'
+          git diff --cached --quiet || git commit -q -m "Robô: $ACAO"
+          git pull -q --rebase && git push -q
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs
+      - id: publicar
+        uses: actions/deploy-pages@v5
