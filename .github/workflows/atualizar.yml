@@ -1,0 +1,42 @@
+name: Atualizar
+on:
+  workflow_dispatch:
+  push:
+    paths: [atualizacao/delta.txt]
+permissions:
+  contents: write
+concurrency:
+  group: robo
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - shell: python
+        run: |
+          import hashlib, json, pathlib
+          le = lambda f: pathlib.Path(f).read_text(encoding="utf-8")
+          sha = lambda s: hashlib.sha256(s.encode()).hexdigest()[:16]
+          novo = {}
+          assert sha(le("robo/lento.py")) == "d745534b4f550838", "lento.py diferente"
+          for f, (antes, depois, trocas) in json.loads(le("atualizacao/delta.txt")).items():
+              t = le(f)
+              assert sha(t) == antes, f + " mudou"
+              for i, j, texto in reversed(trocas):
+                  t = t[:i] + texto + t[j:]
+              assert sha(t) == depois, f + " diferente"
+              novo[f] = t
+          for f, t in novo.items():
+              pathlib.Path(f).write_text(t, encoding="utf-8")
+      - run: pip install -q -r requirements.txt && python -m pytest -q
+      - run: |
+          git config user.name "robo-trading"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -rq atualizacao
+          git add -A
+          git commit -q -m "Versao 2: Tendencia Lenta"
+          git push -q
