@@ -73,3 +73,12 @@ dias_15m = 365
 dias_1m = 60
 ativos_binarias = ["BTCUSDT", "ETHUSDT"]
 sorteios = 50             # quantas estratégias aleatórias enfrentam cada robô
+
+# ---- ROBÔ PRINCIPAL (versão 2) ---- decide uma vez por dia, às 21h de Brasília
+[lento]
+nome = "Tendência Lenta"
+ativos = ["BTCBRL", "ETHBRL"]
+medias = [20, 50, 100, 200]   # cada média de dias dá um voto: preço acima dela = 1 voto
+volatilidade_alvo = 0.40      # freio: em mercado agitado, investe menos
+faixa = 0.15                  # só mexe na posição se a diferença passar de 15%
+queda_maxima = 0.40           # suspende se cair isso desde o topo (pior queda no teste em reais: 37%)

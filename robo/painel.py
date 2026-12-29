@@ -41,11 +41,16 @@ def gerar(cfg, destino=None, demo=False):
                           "variacao": (sum(float(pat[-1][r]) - float(ini[r]) for r in ids) if ini and pat else 0),
                           "melhor": max(com, key=por.get) if len(com) > 1 else None,
                           "pior": min(com, key=por.get) if len(com) > 1 else None, "erros": erros}
+    pl = arq.ler_csv("patrimonio_lento.csv")
+    pp = max(1, len(pl) // 400)
+    principal = {"nome": cfg["lento"]["nome"], "estado": estado.get("lento"), "medias": cfg["lento"]["medias"],
+                 "ordens": arq.ler_csv("ordens_lento.csv")[-60:][::-1],
+                 "curva": [{k: float(v) for k, v in l.items()} for l in pl[::pp] + (pl[-1:] if pl and (len(pl) - 1) % pp else [])]}
     passo = max(1, len(pat) // 400)
     curva = [{k: float(v) for k, v in l.items()} for l in pat[::passo] + (pat[-1:] if pat and (len(pat) - 1) % passo else [])]
     out = {"demo": demo, "modo": cfg["modo"], "perfil": cfg["perfil"], "capital": cfg["capital"], "agora": agora,
            "inicio": estado.get("inicio", 0), "avisos": estado.get("avisos", []), "mercado": estado.get("mercado", {}),
-           "robos": robos, "geral": sum(r["patrimonio"] for r in robos) / len(robos), "curva": curva,
+           "robos": robos, "principal": principal, "curva": curva,
            "operacoes": ops[-100:][::-1], "sinais": sinais[-30:][::-1], "periodos": periodos,
            "laboratorio": arq.ler_json("laboratorio.json")}
     arq.gravar_json("dados.json", out, destino or RAIZ / "docs")

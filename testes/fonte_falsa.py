@@ -17,6 +17,12 @@ class Fonte:
         if ativo in self.fora:
             raise dados.DadosRuins(f"{ativo}: fora do ar")
         passo = dados.MS[intervalo]
+        if intervalo == "1d":
+            h = self.candles(ativo, "1h", 0, fim)
+            g = h.groupby(h.ts // passo * passo)
+            d = pd.DataFrame({"open": g.open.first(), "high": g.high.max(), "low": g.low.min(), "close": g.close.last(),
+                              "volume": g.volume.sum(), "n": g.size()}).reset_index()
+            return dados.validar(d[(d.n == 24) & (d.ts >= inicio)].drop(columns="n"), ativo)
         if (ativo, intervalo) not in self.cache:
             n = int(min(self.dias * 86_400_000 // passo, 120_000))
             t0 = 1_760_000_000_000 // passo * passo - n * passo

@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from robo import armazenamento as arq, binarias, dados, estatistica as est, estrategias, laboratorio, painel, vivo
+from robo import armazenamento as arq, binarias, dados, estatistica as est, estrategias, laboratorio, lento, painel, vivo
 from robo.config import carregar
 from robo.motor import HORA, Motor, rodar
 from testes.fonte_falsa import Fonte
@@ -219,3 +219,67 @@ def test_projeto_nao_tem_como_enviar_ordem_real():
     codigo = "".join(f.read_text(encoding="utf-8") for f in (RAIZ / "robo").glob("*.py")).lower()
     for proibido in ("requests.post", "api/v3/order", "x-mbx-apikey", "signature", "withdraw"):
         assert proibido not in codigo
+
+
+def test_lento_nao_olha_o_futuro(cfg):
+    d = Fonte().candles("BTCBRL", "1d", 0, 1_760_000_000_000)
+    cheio = lento.pesos(d, cfg["lento"])
+    for n in range(230, len(d), 61):
+        assert lento.pesos(d.iloc[:n + 1], cfg["lento"]).iloc[-1] == pytest.approx(cheio.iloc[n])
+    assert cheio.max() <= 1 and cheio.min() >= 0
+
+
+def test_lento_conta_fecha_e_respeita_minimo(cfg):
+    c = lento.Carteira(cfg)
+    P = {"BTCBRL": 100.0, "ETHBRL": 50.0}
+    c.ajustar(T, P, {"BTCBRL": 1.0, "ETHBRL": 0.1})         # ETH pediria R$ 7,50: abaixo da faixa e do minimo
+    assert [o["ativo"] for o in c.ordens] == ["BTCBRL"] and c.ordens[0]["valor"] == pytest.approx(75)
+    c.marcar(T, P)
+    assert c.e["patrimonio"] == pytest.approx(150 - 75 * .002 - 75 * (1 - 1 / 1.0005))
+    c.ajustar(T + 1, P, {"BTCBRL": 0.0, "ETHBRL": 0.0})
+    assert not c.e["qtd"] and c.e["caixa"] == pytest.approx(150 - c.e["custos"])
+
+
+def test_lento_nunca_fica_com_caixa_negativo(cfg):
+    ds = {a: Fonte(semente=4, deriva=.02).candles(a, "1d", 0, 1_760_000_000_000) for a in cfg["lento"]["ativos"]}
+    c = lento.Carteira(cfg, laboratorio=True)
+    for i in range(len(ds["BTCBRL"])):
+        c.ajustar(i, {a: float(d.open[i]) for a, d in ds.items()}, {a: 1.0 if (i // 7) % 2 else .3 for a in ds})
+        assert c.e["caixa"] > -1e-9
+    assert len(c.ordens) > 50
+
+
+def test_lento_ao_vivo_igual_com_atraso(cfg, tmp_path, monkeypatch):
+    fins = []
+    for passo in (5, 720):
+        f = Fonte()
+        monkeypatch.setattr(arq, "PASTA", tmp_path / f"L{passo}")
+        for h in sorted({*range(0, 720, passo), 720}):
+            f.agora = 1_760_000_000_000 + h * HORA
+            vivo.rodada(cfg, f)
+        fins.append((arq.ler_json("estado.json")["lento"]["patrimonio"], arq.ler_csv("ordens_lento.csv")))
+    assert fins[0][1] and [o["id"] for o in fins[0][1]] == [o["id"] for o in fins[1][1]]
+    assert all(int(o["ts"]) % lento.DIA == 0 for o in fins[0][1])      # so negocia na virada do dia
+    assert fins[0][0] == pytest.approx(fins[1][0])
+
+
+def test_lento_suspende_na_queda_maxima(cfg):
+    c = lento.Carteira(cfg)
+    P = {"BTCBRL": 100.0, "ETHBRL": 50.0}
+    c.ajustar(T, P, {"BTCBRL": 1.0, "ETHBRL": 1.0})
+    P = {a: x / 2 for a, x in P.items()}
+    c.marcar(T, P)
+    c.ajustar(T + 1, P, {"BTCBRL": 1.0, "ETHBRL": 1.0})
+    assert c.e["suspenso"] and not c.e["qtd"]
+
+
+def test_atualizar_da_versao_1_preserva_historico(cfg, pasta):
+    f = Fonte()
+    vivo.rodada(cfg, f)
+    e = arq.ler_json("estado.json")
+    del e["lento"]
+    arq.gravar_json("estado.json", e)
+    f.agora += 30 * HORA
+    vivo.rodada(cfg, f)
+    n = arq.ler_json("estado.json")
+    assert n["lento"]["patrimonio"] > 0 and n["inicio"] == e["inicio"] and n["robos"]["A"]["ultimo_ts"] > e["robos"]["A"]["ultimo_ts"]

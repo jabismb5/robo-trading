@@ -3,7 +3,7 @@ Se o GitHub atrasar ou falhar, a rodada seguinte recupera tudo, candle por candl
 import copy
 
 from . import armazenamento as arq
-from . import dados, estrategias
+from . import dados, estrategias, lento
 from .motor import Motor, novo_estado, rodar
 
 AQUECIMENTO = 600  # candles antes do primeiro decidido, para os indicadores estabilizarem
@@ -63,13 +63,16 @@ def rodada(cfg, fonte=dados):
 
     if mercado and not estado["hold"]:
         estado["hold"] = {a: m["preco"] for a, m in mercado.items()}
+    ordens, linhas_l = lento.rodada(cfg, estado, agora, fonte, avisos)
+    arq.anexar_csv("ordens_lento.csv", ordens, ["id"])
+    arq.anexar_csv("patrimonio_lento.csv", linhas_l, ["ts"])
     linhas = _patrimonio(estado, curvas, cache, cfg)
     if not arq.ler_csv("patrimonio.csv") and linhas:
         linhas = linhas[-1:]
     novas = arq.anexar_csv("operacoes.csv", trades, ["id"])
     arq.anexar_csv("sinais.csv", sinais, ["ts", "robo", "ativo", "decisao"])
     arq.anexar_csv("patrimonio.csv", linhas, ["ts"])
-    salvar = bool(novas or sinais) or agora - estado["salvo_em"] >= SALVAR_A_CADA
+    salvar = bool(novas or sinais or ordens) or agora - estado["salvo_em"] >= SALVAR_A_CADA
     if salvar:
         estado["salvo_em"] = agora
     estado["ultima_rodada"], estado["avisos"], estado["mercado"] = agora, avisos, mercado or estado.get("mercado", {})

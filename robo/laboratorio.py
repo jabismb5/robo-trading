@@ -4,7 +4,7 @@ import copy
 import numpy as np
 
 from . import armazenamento as arq
-from . import binarias, dados, estatistica as est, estrategias
+from . import binarias, dados, estatistica as est, estrategias, lento
 from .motor import Motor, rodar
 
 DIA = est.DIA
@@ -149,5 +149,6 @@ def executar(cfg, fonte=dados):
     # Ranking pelo desempenho FORA da amostra (pior lado da margem de erro), nunca pelo lucro acumulado.
     nota = lambda r: (r["aprovado"], (r["teste"].get("ic") or [-9])[0])
     res.sort(key=nota, reverse=True)
-    arq.gravar_json("laboratorio.json", {"feito_em": agora, "resultados": res, "hold": hold,
+    principal = lento.laboratorio(cfg, fonte, agora, avisos)
+    arq.gravar_json("laboratorio.json", {"feito_em": agora, "lento": principal, "resultados": res, "hold": hold,
                                          "binarias": binarias.executar(cfg, fonte, agora, avisos), "avisos": avisos})

@@ -1,5 +1,10 @@
 # Robô de Trading (somente simulação)
 
+## Versão 2: robô principal "Tendência Lenta"
+Decide uma vez por dia, às 21h de Brasília. Cada média (20, 50, 100 e 200 dias) abaixo do preço vale um voto a favor de estar
+comprado. Com mercado agitado, investe menos. Regras fixadas em `robo/pesquisa.py` antes de ver o resultado; código em `robo/lento.py`.
+**É candidato, não aprovado:** a aba Laboratório mostra o que ainda falta provar. Os três robôs antigos deram prejuízo e seguem só como comparação.
+
 Três robôs com R$ 150 virtuais cada, operando Bitcoin e Ethereum com preços públicos da Binance.
 **Não existe neste projeto nenhum código que envie ordens, deposite, saque ou use chave de corretora.**
 

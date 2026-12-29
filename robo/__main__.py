@@ -16,7 +16,7 @@ def main():
         laboratorio.executar(cfg)
     elif acao == "retomar":
         estado = arq.ler_json("estado.json") or sys.exit("Ainda não há estado para retomar.")
-        for e in estado["robos"].values():
+        for e in [*estado["robos"].values(), estado.get("lento", {"suspenso": False})]:
             if e["suspenso"]:
                 e.update(suspenso=False, pico=e["patrimonio"])  # o histórico de perdas continua gravado
         arq.gravar_json("estado.json", estado)

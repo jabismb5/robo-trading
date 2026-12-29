@@ -31,15 +31,15 @@ def direcoes(df):
             "Price Action": monta(df.close > topo, df.close < fundo)}
 
 
-def avaliar(df, direcao, minutos):
+def avaliar(df, direcao, minutos, atraso=0):
     """Resultado (1 ganhou, 0 perdeu) de operações que não se sobrepõem."""
     ab, fe, ts = df.open.to_numpy(), df.close.to_numpy(), df.ts.to_numpy()
     out, livre = [], 0
     for i in np.flatnonzero(direcao):
-        fim = i + minutos
-        if i < livre or fim >= len(df) or ts[fim] - ts[i] != minutos * 60_000:
+        fim = i + minutos + atraso
+        if i < livre or fim >= len(df) or ts[fim] - ts[i] != (fim - i) * 60_000:
             continue
-        dif = fe[fim] - ab[i + 1]
+        dif = fe[fim] - ab[i + 1 + atraso]
         out.append(int(dif * direcao[i] > 0))
         livre = fim
     return out
@@ -52,11 +52,16 @@ def executar(cfg, fonte, agora, avisos):
             df = fonte.candles(a, "1m", agora - lab["dias_1m"] * est.DIA, agora)
             for nome, d in direcoes(df).items():
                 for v in VENCIMENTOS:
-                    series.setdefault((nome, v), []).extend(avaliar(df, d, v))
+                    for atraso in (0, 1):
+                        series.setdefault((nome, v, atraso), []).extend(avaliar(df, d, v, atraso))
         except dados.DadosRuins as erro:
             avisos.append("Binárias: " + str(erro))
     linhas = []
-    for (nome, v), x in series.items():
+    for (nome, v, atraso), x in series.items():
+        if atraso:
+            continue
+        y = series[nome, v, 1]
+        lo1, _ = est.wilson(sum(y), len(y), 2.94)
         n, ac = len(x), sum(x)
         # z=2.94 corrige o fato de testarmos 15 combinações ao mesmo tempo (Bonferroni)
         lo, hi = est.wilson(ac, n, 2.94)
@@ -64,6 +69,6 @@ def executar(cfg, fonte, agora, avisos):
         linhas.append({"estrategia": nome, "vencimento": v, "n": n, "acerto": taxa, "ic": [lo, hi],
                        "seq_perdas": est.maior_sequencia(1 - k for k in x),
                        "por_real": {f"{p:.0%}": (taxa * (1 + p) - 1 if n else None) for p in PAYOUTS},
-                       "viavel_85": bool(n and lo > equilibrio(.85))})
+                       "acerto_atraso": sum(y) / len(y) if y else None, "viavel_85": bool(y and lo1 > equilibrio(.85))})
     return {"dias": lab["dias_1m"], "equilibrio": {f"{p:.0%}": equilibrio(p) for p in PAYOUTS}, "linhas": linhas,
             "entradas": list(ENTRADAS)}

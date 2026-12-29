@@ -5,7 +5,7 @@ import pandas as pd
 import requests
 
 BASE = "https://data-api.binance.vision/api/v3"
-MS = {"1m": 60_000, "15m": 900_000, "1h": 3_600_000}
+MS = {"1m": 60_000, "15m": 900_000, "1h": 3_600_000, "1d": 86_400_000}
 COLUNAS = ["ts", "open", "high", "low", "close", "volume"]
 
 
