@@ -1,7 +1,7 @@
 name: Robô
 on:
   schedule:
-    - cron: "11 * * * *"      # toda hora, no minuto 11
+    - cron: "11,41 * * * *"   # duas chances por hora; se o GitHub pular, a seguinte recupera
     - cron: "37 7 * * 0"      # laboratório: domingo, 4h37 de Brasília
   push:
     paths: [robo-trading.zip]  # começa sozinho quando o pacote é enviado
