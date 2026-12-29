@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Robô Trading"><meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icone.svg"><link rel="apple-touch-icon" href="icone.png">
+<title>Robô de Trading — simulação</title>
+<style>
+:root{color-scheme:light;--fundo:#f4f4f2;--cartao:#fff;--texto:#191919;--sub:#666;--linha:#e3e3e0;--A:#257de0;--B:#f47230;--C:#00b894;--hold:#8a8a8a;--bom:#00700f;--ruim:#b92526;--aviso:#fff3d6;--avtx:#5c4200}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--fundo:#101010;--cartao:#191919;--texto:#efefef;--sub:#9c9c9c;--linha:#303030;--A:#338ced;--B:#e76624;--C:#00a888;--hold:#8a8a8a;--bom:#3ec653;--ruim:#f58a8a;--aviso:#3a2e0f;--avtx:#ffe1a0}}
+*{box-sizing:border-box}body{margin:0;background:var(--fundo);color:var(--texto);font:16px/1.45 system-ui,sans-serif;padding:16px 16px calc(84px + env(safe-area-inset-bottom))}
+main{max-width:680px;margin:auto}h1{font-size:18px;margin:0}h2{font-size:17px;margin:28px 0 10px}p{margin:6px 0}
+.sub{color:var(--sub);font-size:14px}.cartao{background:var(--cartao);border:1px solid var(--linha);border-radius:12px;padding:14px;margin:10px 0}
+.grande{font-size:38px;font-weight:650;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin:2px 0}
+.lin{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.lin+.lin{margin-top:6px}.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.bom{color:var(--bom)}.ruim{color:var(--ruim)}.pt{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px}
+.aviso{background:var(--aviso);color:var(--avtx);border-radius:12px;padding:12px 14px;margin:10px 0;font-size:15px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--cartao);border-top:1px solid var(--linha);display:flex;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;min-height:56px;border:0;background:none;color:var(--sub);font:inherit;font-size:13px;padding:4px 2px}nav button[aria-selected=true]{color:var(--texto);font-weight:650;box-shadow:inset 0 3px var(--A)}
+button:focus-visible,summary:focus-visible{outline:3px solid var(--A);outline-offset:-3px}
+svg{display:block;width:100%;height:auto;touch-action:pan-y}.leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px}
+.rola{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:7px 6px;border-bottom:1px solid var(--linha);white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--sub);font-weight:500}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:10px}summary::after{content:'▾';color:var(--sub);flex:none}details[open]>summary::after{content:'▴'}summary>:last-child:not(:first-child){margin-left:auto}ul{padding:0;margin:6px 0;list-style:none}li{padding:4px 0}
+.seg{display:flex;border:1px solid var(--linha);border-radius:10px;overflow:hidden;margin:8px 0}.seg button{flex:1;min-height:44px;border:0;background:var(--cartao);color:var(--sub);font:inherit}.seg button[aria-pressed=true]{background:var(--texto);color:var(--cartao)}
+</style></head><body><main><div class="lin"><h1>Robô de Trading</h1><span class="sub">dinheiro virtual</span></div><div id="topo"></div><div id="tela" aria-live="polite">Carregando…</div></main>
+<nav role="tablist" id="nav"></nav>
+<script>
+const $=q=>document.querySelector(q),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const nf=(d)=>new Intl.NumberFormat('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const rs=v=>v==null?'–':(v<0?'−':'')+'R$ '+nf(2).format(Math.abs(v)),pc=(v,d=1)=>v==null?'–':(v<0?'−':'')+nf(d).format(Math.abs(v)*100)+'%',n2=v=>v==null?'–':(v<0?'−':'')+nf(2).format(Math.abs(v));
+const cor=v=>v>0.004?'bom':v<-0.004?'ruim':'',mais=(v,f)=>(v>0?'+':'')+f(v);
+const dt=t=>new Date(+t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'});
+const at=a=>({BTCBRL:'Bitcoin',ETHBRL:'Ethereum',BTCUSDT:'Bitcoin',ETHUSDT:'Ethereum'}[a]||a);
+const lin=(a,b,c='')=>`<div class="lin"><span>${a}</span><span class="num ${c}">${b}</span></div>`,cart=h=>`<div class="cartao">${h}</div>`;
+let D,aba='Geral',per='semana';
+const pt=c=>`<span class="pt" style="background:var(--${c})"></span>`;
+function grafico(pts,series,id){if(pts.length<2)return '<p class="sub">O gráfico aparece depois de algumas horas de funcionamento.</p>';
+ const W=640,H=300,E=62,R=14,T=12,B=30,vs=pts.flatMap(p=>series.map(s=>p[s.k]));let a=Math.min(...vs),b=Math.max(...vs);const f=Math.max((b-a)*.08,.2);a-=f;b+=f;
+ const t0=pts[0].ts,t1=pts.at(-1).ts,X=t=>E+(t-t0)/(t1-t0||1)*(W-E-R),Y=v=>T+(b-v)/(b-a)*(H-T-B);let g='';
+ for(let i=0;i<4;i++){const v=a+(b-a)*(i+.5)/4;g+=`<line x1="${E}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--linha)"/><text x="${E-8}" y="${Y(v)+6}" text-anchor="end" font-size="17" fill="var(--sub)">${nf(b-a<4?1:0).format(v)}</text>`}
+ const dia=t=>new Date(t).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit',...(t1-t0>3e10?{year:'2-digit'}:{})});
+ g+=`<text x="${E}" y="${H-6}" font-size="17" fill="var(--sub)">${dia(t0)}</text><text x="${W-R}" y="${H-6}" text-anchor="end" font-size="17" fill="var(--sub)">${dia(t1)}</text>`;
+ series.forEach(s=>g+=`<polyline fill="none" stroke="var(--${s.c})" stroke-width="3" ${s.c=='hold'?'stroke-dasharray="7 6"':''} stroke-linejoin="round" points="${pts.map(p=>X(p.ts).toFixed(1)+','+Y(p[s.k]).toFixed(1)).join(' ')}"/>`);
+ setTimeout(()=>{const el=document.getElementById(id);if(!el)return;const m=e=>{const r=el.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,t=t0+(x-E)/(W-E-R)*(t1-t0);const p=pts.reduce((q,z)=>Math.abs(z.ts-t)<Math.abs(q.ts-t)?z:q);
+  el.querySelector('.mira').setAttribute('transform',`translate(${X(p.ts)},0)`);el.querySelector('.mira').style.opacity=1;document.getElementById(id+'l').textContent=dt(p.ts);series.forEach(s=>document.getElementById(id+s.k).textContent=rs(p[s.k]))};el.onpointermove=m;el.onpointerdown=m});
+ const u=pts.at(-1);return `<svg id="${id}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolução do patrimônio em reais">${g}<line class="mira" y1="${T}" y2="${H-B}" stroke="var(--texto)" style="opacity:0"/></svg><p class="sub" id="${id}l">${dt(u.ts)}</p><div class="leg">${series.map(s=>`<span>${s.c=='hold'?'<b style="color:var(--hold)">- - </b>':pt(s.c)}${s.n} <b class="num" id="${id}${s.k}">${rs(u[s.k])}</b></span>`).join('')}</div>`}
+const T={
+Geral(){const g=D.geral-D.capital,p=D.periodos[per],s=p.resumo,nm=r=>D.robos.find(x=>x.id==r)?.nome;
+ let h=`<p class="sub" style="margin-top:14px">Carteira geral: R$ 150 divididos por igual entre os 3 robôs</p><p class="grande">${rs(D.geral)}</p><p class="${cor(g)}">${mais(g,rs)} (${mais(g/D.capital,pc)}) desde ${D.inicio?dt(D.inicio):'o início'}</p>`;
+ h+=cart(grafico(D.curva,[...D.robos.map(r=>({k:r.id,n:r.nome,c:r.id})),{k:'hold',n:'Comprar e segurar',c:'hold'}],'g'));
+ h+='<h2>Mercado agora</h2>'+(Object.entries(D.mercado).map(([a,m])=>cart(lin(`<b>${at(a)}</b>`,rs(m.preco))+lin(`<span class="sub">${esc(m.regime)}, RSI ${nf(0).format(m.rsi)}</span>`,mais(m.var24,pc)+' em 24 h',cor(m.var24)))).join('')||'<p class="sub">Aguardando a primeira rodada.</p>');
+ h+=`<h2>Relatório</h2><div class="seg">${[['dia','Dia'],['semana','Semana'],['mes','Mês']].map(([k,n])=>`<button data-per="${k}" aria-pressed="${per==k}">${n}</button>`).join('')}</div>`;
+ h+=cart(lin('Operações encerradas',s.n)+(s.n?lin('Resultado delas',mais(s.lucro,rs),cor(s.lucro))+lin('Taxa de acerto',pc(s.acerto,0))+lin('Custos pagos',rs(s.custos)):'')+(p.melhor?lin('Melhor robô',nm(p.melhor))+lin('Pior robô',nm(p.pior)):'')+Object.entries(p.erros).map(([k,v])=>lin(`<span class="sub">Perda: ${esc(k)}</span>`,v+'x')).join(''));return h},
+Robôs(){return D.robos.map(r=>{const s=r.resumo,l=r.patrimonio-D.capital;return cart(lin(`${pt(r.id)}<b>${r.nome}</b>`,`<b>${rs(r.patrimonio)}</b>`)+lin(`<span class="sub">${esc(r.situacao)}</span>`,mais(l,rs),cor(l))+r.posicoes.map(p=>`<p class="sub">Comprado em ${at(p.ativo)} a ${rs(p.entrada)}. Stop ${rs(p.stop)}, alvo ${rs(p.alvo)}.</p>`).join('')+
+ `<details><summary>Números</summary>${lin('Operações',s.n)}${s.n?lin('Taxa de acerto',pc(s.acerto,0))+lin('Ganho médio ÷ perda média',n2(s.payoff))+lin('Lucro ÷ prejuízo bruto',n2(s.pf))+lin('Resultado médio por operação',n2(s.expectativa)+' x risco')+lin('Maior sequência de perdas',s.seq_perdas):''}${lin('Maior queda',pc(r.queda))}${Object.entries(r.bloqueios).map(([k,v])=>lin(`<span class="sub">Não operou: ${esc(k)}</span>`,v+'x')).join('')}<p class="sub">Gráfico de ${r.intervalo}, versão ${r.versao}</p></details>`)}).join('')+cart(lin('<b>Inteligência Artificial</b>','em espera')+'<p class="sub">Só entra depois de superar os outros três com dados que nunca viu.</p>')+'<p class="sub">Nenhum robô mostra probabilidade de acerto: ainda não há amostra que valide uma estimativa.</p>'},
+Diário(){let h='<h2>Operações encerradas</h2>';h+=D.operacoes.map(o=>cart(lin(`${pt(o.robo)}<b>${at(o.ativo)}</b>`,`<b>${mais(+o.resultado,rs)}</b>`,cor(+o.resultado))+`<p class="sub">${dt(o.entrada_ts)} → ${dt(o.saida_ts)}</p><details><summary>${esc(o.motivo_saida)}</summary>${lin('Entrada',rs(+o.preco_entrada))}${lin('Saída',rs(+o.preco_saida))}${lin('Custos',rs(+o.custos))}${lin('Mercado',esc(o.regime))}<p>Entrou porque: ${esc(o.motivo_entrada)}.</p>${o.observacao?`<p>Análise: ${esc(o.observacao)}.</p>`:''}</details>`)).join('')||'<p class="sub">Nenhuma operação ainda. Ficar parado também é uma decisão.</p>';
+ return h+'<h2>Últimos sinais</h2>'+(D.sinais.map(s=>cart(lin(`${pt(s.robo)}${at(s.ativo)}`,esc(s.decisao))+`<p class="sub">${dt(s.ts)}: ${esc(s.porque)}</p>`)).join('')||'<p class="sub">Nenhum sinal ainda.</p>')},
+Laboratório(){const L=D.laboratorio;if(!L)return cart('<p>O laboratório ainda não rodou.</p><p class="sub">No GitHub: Actions → Robô → Run workflow → laboratorio.</p>');
+ let h=`<p class="sub" style="margin-top:14px">Feito em ${dt(L.feito_em)}. A ordem segue o período de teste, que o robô não usou para se ajustar.</p>`;const ap=L.resultados.filter(r=>r.aprovado).length;
+ h+=`<h2>${ap?ap+' de '+L.resultados.length+' passaram em todos os critérios':'Nenhum robô passou em todos os critérios'}</h2>`;
+ h+=L.resultados.map(r=>{const t=r.tudo,e=r.teste,ok=r.criterios.filter(c=>c.ok).length,pr=r.projecoes;
+  const l=(n,s)=>`<tr><td>${n}</td><td>${s.n}</td><td>${pc(s.acerto,0)}</td><td>${n2(s.expectativa)}</td><td>${s.retorno==null?'–':mais(s.retorno,v=>pc(v,0))}</td></tr>`;
+  return cart(`<details><summary><span>${pt(r.robo)}<b>${r.nome}</b> <span class="sub">${r.intervalo}</span></span><span>${r.aprovado?'✓ passou':ok+' de '+r.criterios.length}</span></summary><ul>${r.criterios.map(c=>`<li>${c.ok?'<span class="bom">✓</span>':'<span class="ruim">✕</span>'} ${esc(c.nome)}</li>`).join('')}</ul><div class="rola"><table><tr><th>Período</th><th>Oper.</th><th>Acerto</th><th>Média*</th><th>Retorno</th></tr>${l('Ajuste',r.dev)}${l('Validação',r.val)}${l('Teste',e)}${l('Total',t)}${l('Walk-forward',r.wf)}</table></div><p class="sub">*Resultado médio por operação, em múltiplos do risco. ${e.ic?`No teste, margem de 95%: ${n2(e.ic[0])} a ${n2(e.ic[1])}.`:''}</p>${lin('Maior queda',pc(t.queda))}${lin('Comprar e segurar',mais(L.hold[r.intervalo].retorno,v=>pc(v,0)))}${r.sorteio?lin('Entradas sorteadas (média)',n2(r.sorteio.media)):''}${pr.moderado['30']?`<h2>Simulação com R$ 150</h2><div class="rola"><table><tr><th>Perfil</th><th>Dias</th><th>Ruim</th><th>Meio</th><th>Bom</th></tr>${Object.entries(pr).flatMap(([p,x])=>Object.entries(x).map(([d,v])=>`<tr><td>${p}</td><td>${d}</td><td>${nf(0).format(v.ruim)}</td><td>${nf(0).format(v.meio)}</td><td>${nf(0).format(v.bom)}</td></tr>`)).join('')}</table></div><p class="sub">Sorteia operações do passado. Não é previsão nem promessa. Antes de impostos.</p>`:''}</details>`)}).join('');return h},
+Binárias(){const b=D.laboratorio?.binarias;let h='<div class="aviso">Somente estudo com dados do passado. A CVM não autoriza a oferta de opções binárias no Brasil.</div>';if(!b||!b.linhas.length)return h+cart('<p>O estudo aparece depois que o laboratório rodar.</p>');
+ const v=b.linhas.filter(l=>l.viavel_85).length;h+=`<h2>${v?v+' combinações superaram':'Nenhuma combinação superou'} o equilíbrio de ${pc(b.equilibrio['85%'])}</h2><p class="sub">É o acerto mínimo para empatar com payout de 85%. Testado em ${b.dias} dias de Bitcoin e Ethereum.</p>`;
+ for(const e of [...new Set(b.linhas.map(l=>l.estrategia))])h+=cart(`<b>${e}</b><div class="rola"><table><tr><th>Vence</th><th>Oper.</th><th>Acerto</th><th>Margem</th><th>Por R$ 1</th></tr>${b.linhas.filter(l=>l.estrategia==e).map(l=>`<tr><td>${l.vencimento} min</td><td>${l.n}</td><td>${pc(l.acerto)}</td><td>${nf(0).format(l.ic[0]*100)}–${nf(0).format(l.ic[1]*100)}%</td><td class="${cor(l.por_real['85%'])}">${l.por_real['85%']==null?'–':mais(l.por_real['85%'],rs)}</td></tr>`).join('')}</table></div>`);
+ return h+'<h2>Acerto mínimo por payout</h2>'+cart(Object.entries(b.equilibrio).map(([k,x])=>lin('Payout '+k,pc(x))).join('')+'<p class="sub">Entradas de R$ 2, 3 ou 5 multiplicam o resultado por 2, 3 ou 5. O acerto não muda.</p>')}};
+function pinta(){const m=(Date.now()-D.agora)/6e4,a=[];if(D.demo)a.push('<b>Exemplo com dados inventados.</b> Serve só para mostrar a tela.');else if(!D.agora)a.push('O robô ainda não fez a primeira rodada.');else if(m>240)a.push(`Sem atualização há ${Math.round(m/60)} horas. Veja a aba Actions no GitHub.`);
+ D.avisos.forEach(x=>a.push(esc(x)));if(D.modo=='observador')a.push('Modo observador: só anota sinais.');
+ $('#topo').innerHTML=(D.agora?`<p class="sub">Atualizado em ${dt(D.agora)}, perfil ${esc(D.perfil)}</p>`:'')+a.map(x=>`<div class="aviso">${x}</div>`).join('');
+ $('#nav').innerHTML=Object.keys(T).map(k=>`<button role="tab" data-aba="${k}" aria-selected="${k==aba}">${k}</button>`).join('');$('#tela').innerHTML=T[aba]()}
+document.onclick=e=>{const b=e.target.closest('[data-aba],[data-per]');if(!b)return;if(b.dataset.aba){aba=b.dataset.aba;scrollTo(0,0)}else per=b.dataset.per;pinta()};
+fetch('dados.json?'+Date.now()).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{D=d;pinta()}).catch(()=>$('#tela').innerHTML='<div class="aviso">Ainda não há dados. Rode o robô na aba Actions do GitHub e recarregue esta página.</div>');
+</script></body></html>

@@ -1,0 +1,75 @@
+# CONFIGURAÇÃO DO ROBÔ — só dinheiro virtual. Pode editar pelo celular.
+
+modo = "simulador"        # "simulador" = opera com dinheiro virtual | "observador" = só anota sinais
+perfil = "moderado"       # "conservador", "moderado" ou "agressivo"
+capital = 150.0           # R$ virtuais de CADA robô
+
+ativos = ["BTCBRL", "ETHBRL"]
+
+[custos]
+taxa = 0.0020             # 0,20% por ordem (hipótese conservadora; muitas fontes citam 0,10%)
+deslize = 0.0005          # 0,05% por ordem: spread + execução pior que a cotação
+ordem_minima = 10.0       # R$
+
+[perfis.conservador]
+risco = 0.005             # quanto do patrimônio se perde se o stop for atingido
+exposicao = 0.25          # máximo do patrimônio em uma posição
+max_posicoes = 1
+perda_dia = 0.02          # ao perder isso no dia, só volta a operar no dia seguinte
+drawdown = 0.10           # ao cair isso desde o topo, o robô fica SUSPENSO
+
+[perfis.moderado]
+risco = 0.01
+exposicao = 0.40
+max_posicoes = 2
+perda_dia = 0.03
+drawdown = 0.15
+
+[perfis.agressivo]
+risco = 0.02
+exposicao = 0.50
+max_posicoes = 2
+perda_dia = 0.05
+drawdown = 0.25
+
+[protecoes]
+perdas_seguidas = 4       # depois disso, pausa
+pausa_horas = 24
+alvo_sobre_custo = 3.0    # só entra se o alvo valer pelo menos 3x o custo de ida e volta
+volatilidade_max = 3.0    # bloqueia se a volatilidade passar de 3x a normal
+
+# ---- ROBÔS ---- (mudou um número? a versão registrada em cada operação muda junto)
+[robos.A]
+nome = "Tendência"
+intervalo = "1h"
+[robos.A.parametros]
+rapida = 9
+media = 21
+lenta = 50
+stop_atr = 2.5
+alvo_r = 4.0
+
+[robos.B]
+nome = "Reversão"
+intervalo = "1h"
+[robos.B.parametros]
+rsi_max = 35
+desvios = 2.0
+stop_atr = 2.0
+alvo_r = 2.0
+
+[robos.C]
+nome = "Price Action"
+intervalo = "1h"
+[robos.C.parametros]
+canal = 20
+volume_min = 1.3
+stop_atr = 2.0
+alvo_r = 3.0
+
+[laboratorio]
+dias_1h = 1095
+dias_15m = 365
+dias_1m = 60
+ativos_binarias = ["BTCUSDT", "ETHUSDT"]
+sorteios = 50             # quantas estratégias aleatórias enfrentam cada robô
