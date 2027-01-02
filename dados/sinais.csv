@@ -5,3 +5,4 @@ ts,robo,ativo,decisao,porque
 1798675200000,C,BTCBRL,NÃO OPEROU,já está posicionado
 1798675200000,C,ETHBRL,COMPRA,rompeu a máxima de 20 candles com candle forte e volume
 1798794000000,A,ETHBRL,COMPRA,"média rápida cruzou para cima, preço acima da média lenta e MACD positivo"
+1798851600000,B,ETHBRL,COMPRA,preço voltou para dentro da banda inferior com RSI baixo
